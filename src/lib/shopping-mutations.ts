@@ -27,6 +27,7 @@ export const QUEUED_PREFIX = ['shopping', 'm'] as const
 export const MUTATION = {
   setChecked: [...QUEUED_PREFIX, 'setChecked'],
   setAisle: [...QUEUED_PREFIX, 'setAisle'],
+  renameItems: [...QUEUED_PREFIX, 'renameItems'],
   deleteItems: [...QUEUED_PREFIX, 'deleteItems'],
   clearChecked: [...QUEUED_PREFIX, 'clearChecked'],
   editRows: [...QUEUED_PREFIX, 'editRows'],
@@ -55,6 +56,8 @@ export interface NewItemRow {
 
 export type SetCheckedVars = { listId: string; ids: string[]; checked: boolean }
 export type SetAisleVars = { listId: string; ids: string[]; aisle: string }
+/** A new name for the rows of one line; food_id is the food the new name matches (or null). */
+export type RenameItemsVars = { listId: string; ids: string[]; name: string; food_id: number | null }
 export type DeleteItemsVars = { listId: string; ids: string[] }
 export type ClearCheckedVars = { listId: string }
 export type EditRowsVars = { listId: string } & RowEdit
@@ -67,6 +70,9 @@ export const patchSetChecked = (items: ShoppingItem[], { ids, checked }: SetChec
 
 export const patchSetAisle = (items: ShoppingItem[], { ids, aisle }: SetAisleVars): ShoppingItem[] =>
   items.map((i) => (ids.includes(i.id) ? { ...i, aisle } : i))
+
+export const patchRenameItems = (items: ShoppingItem[], { ids, name, food_id }: RenameItemsVars): ShoppingItem[] =>
+  items.map((i) => (ids.includes(i.id) ? { ...i, name, food_id } : i))
 
 export const patchDeleteItems = (items: ShoppingItem[], { ids }: DeleteItemsVars): ShoppingItem[] =>
   items.filter((i) => !ids.includes(i.id))
@@ -124,6 +130,9 @@ const runSetChecked = async ({ ids, checked }: SetCheckedVars) => {
 }
 const runSetAisle = async ({ ids, aisle }: SetAisleVars) => {
   must(await supabase.from('shopping_list_items').update({ aisle }).in('id', ids))
+}
+const runRenameItems = async ({ ids, name, food_id }: RenameItemsVars) => {
+  must(await supabase.from('shopping_list_items').update({ name, food_id }).in('id', ids))
 }
 const runDeleteItems = async ({ ids }: DeleteItemsVars) => {
   must(await supabase.from('shopping_list_items').delete().in('id', ids))
@@ -183,6 +192,7 @@ export function registerShoppingMutationDefaults(qc: QueryClient): void {
 
   define<SetCheckedVars>(MUTATION.setChecked, runSetChecked, patchSetChecked)
   define<SetAisleVars>(MUTATION.setAisle, runSetAisle, patchSetAisle)
+  define<RenameItemsVars>(MUTATION.renameItems, runRenameItems, patchRenameItems)
   define<DeleteItemsVars>(MUTATION.deleteItems, runDeleteItems, patchDeleteItems)
   define<ClearCheckedVars>(MUTATION.clearChecked, runClearChecked, patchClearChecked)
   define<EditRowsVars>(MUTATION.editRows, runEditRows, patchEditRows)

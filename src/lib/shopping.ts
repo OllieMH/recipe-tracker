@@ -18,6 +18,7 @@ import {
   type EditRowsVars,
   type RowEdit,
   type SetAisleVars,
+  type RenameItemsVars,
   type SetCheckedVars,
 } from './shopping-mutations'
 
@@ -332,6 +333,11 @@ export function useSetChecked(listId: string) {
 export function useSetAisle(listId: string) {
   const m = useMutation<void, unknown, SetAisleVars>({ mutationKey: MUTATION.setAisle, scope: scopeOf(listId) })
   return { ...m, mutate: (v: Omit<SetAisleVars, 'listId'>) => m.mutate({ listId, ...v }) }
+}
+
+export function useRenameItems(listId: string) {
+  const m = useMutation<void, unknown, RenameItemsVars>({ mutationKey: MUTATION.renameItems, scope: scopeOf(listId) })
+  return { ...m, mutate: (v: Omit<RenameItemsVars, 'listId'>) => m.mutate({ listId, ...v }) }
 }
 
 export function useDeleteItems(listId: string) {

@@ -30,6 +30,8 @@ interface Props {
   onSetUnit: (unit: string) => void
   /** Set the total. For a line without an amount, `unit` is the chosen unit. */
   onSetAmount: (amount: number, unit: string | null) => void
+  /** Give the item a new name. */
+  onRename: (name: string) => void
   /** Move the item to another store section. */
   onSetAisle: (aisle: string) => void
 }
@@ -45,9 +47,11 @@ const parseAmount = (s: string): number | null => {
 }
 
 export default function ShoppingLineRow({
-  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onSetAisle,
+  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onRename, onSetAisle,
 }: Props) {
   const aisleId = useId()
+  const nameId = useId()
+  const [nameDraft, setNameDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [pendingUnit, setPendingUnit] = useState<string | null>(null)
@@ -71,6 +75,7 @@ export default function ShoppingLineRow({
   function openEditor() {
     setDraft(line.amount != null ? formatDecimal(line.amount, line.unit) : '')
     setPendingUnit(null)
+    setNameDraft(line.name)
     setEditing((e) => !e)
   }
 
@@ -95,6 +100,12 @@ export default function ShoppingLineRow({
     const next = Math.round((base + inc) * 100) / 100
     setDraft(formatDecimal(next, line.unit))
     onSetAmount(next, line.unit)
+  }
+
+  function saveName() {
+    const name = nameDraft.trim().replace(/\s+/g, ' ').slice(0, 200)
+    if (name && name !== line.name) onRename(name)
+    setEditing(false)
   }
 
   function save() {
@@ -134,7 +145,7 @@ export default function ShoppingLineRow({
           type="button"
           onClick={openEditor}
           aria-expanded={editing}
-          title="Endre mengde og enhet"
+          title="Endre navn, mengde og enhet"
           className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span className="min-w-0 flex-1">
@@ -250,6 +261,28 @@ export default function ShoppingLineRow({
               <Undo2 className="size-4" /> Angre enhetsendring
             </button>
           )}
+
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => { e.preventDefault(); saveName() }}
+          >
+            <label htmlFor={nameId} className="text-xs text-muted-foreground">Navn:</label>
+            <Input
+              id={nameId}
+              value={nameDraft}
+              maxLength={200}
+              className="min-w-0 flex-1"
+              onChange={(e) => setNameDraft(e.target.value)}
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={!nameDraft.trim() || nameDraft.trim() === line.name}
+            >
+              Lagre navn
+            </Button>
+          </form>
 
           <div className="flex items-center gap-2">
             <label htmlFor={aisleId} className="text-xs text-muted-foreground">Avdeling:</label>

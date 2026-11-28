@@ -34,6 +34,19 @@ describe('parseQuickAdd', () => {
     for (const [input, expected] of cases) expect(parseQuickAdd(input)).toEqual(expected)
   })
 
+  it('parses an amount with a unit after the name', () => {
+    const cases: [string, { name: string; amount: number; unit: string }][] = [
+      ['melkesjokolade 600g', { name: 'melkesjokolade', amount: 600, unit: 'g' }],
+      ['cola 1,5 l', { name: 'cola', amount: 1.5, unit: 'l' }],
+      ['hakket kjøtt 400 gram', { name: 'hakket kjøtt', amount: 400, unit: 'g' }],
+      ['egg 12 stk', { name: 'egg', amount: 12, unit: 'stk' }],
+    ]
+    for (const [input, expected] of cases) expect(parseQuickAdd(input)).toEqual(expected)
+    // A bare number after the name is part of the name.
+    expect(parseQuickAdd('omega 3')).toEqual({ name: 'omega 3', amount: null, unit: null })
+    expect(parseQuickAdd('2 dl melk 1 l')).toEqual({ name: 'melk 1 l', amount: 2, unit: 'dl' })
+  })
+
   it('does not mistake the start of a word for a unit, or a leading digit for an amount', () => {
     expect(parseQuickAdd('2 løk')).toEqual({ name: 'løk', amount: 2, unit: null })
     expect(parseQuickAdd('3 gulrøtter')).toEqual({ name: 'gulrøtter', amount: 3, unit: null })

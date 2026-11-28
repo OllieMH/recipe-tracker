@@ -21,6 +21,7 @@ import {
   useRenameList,
   useRememberMove,
   useSetAisle,
+  useRenameItems,
   useSetChecked,
   useSetListAisleOrder,
   useShoppingItems,
@@ -95,6 +96,7 @@ export default function ShoppingListPage() {
   const addItem = useAddItem(id)
   const setChecked = useSetChecked(id)
   const setAisle = useSetAisle(id)
+  const renameItems = useRenameItems(id)
   const deleteItems = useDeleteItems(id)
   const clearChecked = useClearChecked(id)
   const editRows = useEditRows(id)
@@ -139,7 +141,7 @@ export default function ShoppingListPage() {
   }, [items])
 
   const checkedRows = items.filter((i) => i.checked).length
-  const mutationError = [addItem, setChecked, setAisle, deleteItems, clearChecked, editRows, rename, deleteList].find((m) => m.isError)
+  const mutationError = [addItem, setChecked, setAisle, renameItems, deleteItems, clearChecked, editRows, rename, deleteList].find((m) => m.isError)
 
   if (list.isLoading) return <main className="p-4 text-sm text-muted-foreground">Laster …</main>
   if (!list.data && list.fetchStatus === 'paused') {
@@ -214,6 +216,11 @@ export default function ShoppingListPage() {
       onUndo={() => edit(undoUpdates([line]))}
       onConvert={(unit) => edit(convertLines([line], unit, measures.data))}
       onSetUnit={(unit) => edit(relabelLine(line, unit))}
+      onRename={(name) => {
+        // Relink to the food the new name matches, so conversions and merging follow the new name.
+        const food = foods.data ? autoMatchFood(foods.data, name) : null
+        renameItems.mutate({ ids: line.items.map((r) => r.id), name, food_id: food?.id ?? null })
+      }}
       onSetAisle={(aisle) => {
         setAisle.mutate({ ids: line.items.map((r) => r.id), aisle })
         // Remember it for next time: for everyone, or for this list only when "Fri for" is involved.
