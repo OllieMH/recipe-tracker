@@ -370,9 +370,9 @@ export async function copyRecipe(sourceId: string): Promise<string> {
   return data
 }
 
-export async function deleteRecipe(recipeId: string, imagePath?: string | null): Promise<void> {
+export async function deleteRecipe(recipeId: string, imagePaths: string[] = []): Promise<void> {
   const { error } = await supabase.from('recipes').delete().eq('id', recipeId)
   if (error) throw error
   // The row is gone; clean up its picture files (only those in the recipe's own folder).
-  await removeImageFiles(recipeId, imagePath).catch(() => undefined)
+  await removeImageFiles(recipeId, imagePaths).catch(() => undefined)
 }

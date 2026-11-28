@@ -362,6 +362,47 @@ export type Database = {
         }
         Relationships: []
       }
+      recipe_images: {
+        Row: {
+          created_at: string
+          format: string
+          id: string
+          path: string
+          placement: string
+          position: number
+          recipe_id: string
+          step_index: number | null
+        }
+        Insert: {
+          created_at?: string
+          format?: string
+          id?: string
+          path: string
+          placement?: string
+          position?: number
+          recipe_id: string
+          step_index?: number | null
+        }
+        Update: {
+          created_at?: string
+          format?: string
+          id?: string
+          path?: string
+          placement?: string
+          position?: number
+          recipe_id?: string
+          step_index?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_images_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recipes: {
         Row: {
           created_at: string

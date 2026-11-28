@@ -110,42 +110,173 @@ export async function prepareForAi(file: File): Promise<{ mime_type: 'image/jpeg
   }
 }
 
-async function removeFiles(recipeId: string, path: string | null | undefined) {
-  if (!ownsPath(recipeId, path)) return
-  await supabase.storage.from(BUCKET).remove([path, thumbPathOf(path)])
+export type Placement = 'cover' | 'description' | 'step' | 'gallery'
+export type ImageFormat = 'whole' | 'wide' | 'square'
+
+export interface RecipeImageRow {
+  id: string
+  recipe_id: string
+  path: string
+  position: number
+  placement: string
+  step_index: number | null
+  format: string
 }
 
-/** Resizes and uploads a picture, sets it on the recipe and removes the previous one. */
-export async function uploadRecipeImage(recipeId: string, file: File, previousPath?: string | null): Promise<string> {
+export const PLACEMENT_LABEL: Record<Placement, string> = {
+  cover: 'Øverst (forsidebilde)',
+  description: 'Ved beskrivelsen',
+  step: 'Ved et steg',
+  gallery: 'Galleri nederst',
+}
+
+export const FORMAT_LABEL: Record<ImageFormat, string> = {
+  whole: 'Hele bildet',
+  wide: 'Bred (16:9)',
+  square: 'Kvadrat',
+}
+
+/** Image classes per format: whole is uncropped, the others crop to a fixed shape. */
+export const FORMAT_CLASS: Record<ImageFormat, string> = {
+  whole: 'h-auto object-contain',
+  wide: 'aspect-video object-cover',
+  square: 'aspect-square object-cover',
+}
+
+const byPosition = (a: RecipeImageRow, b: RecipeImageRow) => a.position - b.position
+
+/** The picture used as the recipe's face: the cover, or else the first one. */
+export function coverOf<T extends { placement: string; position: number }>(images: readonly T[] | null | undefined): T | null {
+  if (!images?.length) return null
+  return images.find((i) => i.placement === 'cover') ?? [...images].sort((a, b) => a.position - b.position)[0]
+}
+
+export interface ArrangedImages {
+  cover: RecipeImageRow | null
+  description: RecipeImageRow[]
+  /** Step index -> pictures under that step. */
+  steps: Map<number, RecipeImageRow[]>
+  gallery: RecipeImageRow[]
+}
+
+/**
+ * Sorts pictures into their places on the recipe page. A picture tied to a step that no
+ * longer exists (steps were removed) goes to the gallery so it is never lost.
+ */
+export function arrangeImages(images: readonly RecipeImageRow[], stepCount: number): ArrangedImages {
+  const out: ArrangedImages = { cover: null, description: [], steps: new Map(), gallery: [] }
+  for (const img of [...images].sort(byPosition)) {
+    if (img.placement === 'cover' && !out.cover) out.cover = img
+    else if (img.placement === 'description') out.description.push(img)
+    else if (img.placement === 'step' && img.step_index != null && img.step_index < stepCount) {
+      out.steps.set(img.step_index, [...(out.steps.get(img.step_index) ?? []), img])
+    } else out.gallery.push(img)
+  }
+  return out
+}
+
+async function removeFiles(recipeId: string, paths: (string | null | undefined)[]) {
+  const own = paths.filter((p): p is string => ownsPath(recipeId, p))
+  if (own.length === 0) return
+  await supabase.storage.from(BUCKET).remove(own.flatMap((p) => [p, thumbPathOf(p)]))
+}
+
+/** Resizes and uploads a picture and adds it to the recipe. Returns the new row. */
+export async function uploadRecipeImage(
+  recipeId: string,
+  file: File,
+  opts: { placement: Placement; format?: ImageFormat; position: number; stepIndex?: number | null },
+): Promise<RecipeImageRow> {
   const { full, thumb } = await prepare(file)
-  const path = `${recipeId}/${Date.now()}.${full.ext}`
-  const opts = (b: Blob) => ({ contentType: b.type, cacheControl: '31536000', upsert: false })
+  // Random suffix: several pictures may be uploaded within the same millisecond.
+  const path = `${recipeId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${full.ext}`
+  const uploadOpts = (b: Blob) => ({ contentType: b.type, cacheControl: '31536000', upsert: false })
 
   const storage = supabase.storage.from(BUCKET)
-  const up1 = await storage.upload(path, full.blob, opts(full.blob))
+  const up1 = await storage.upload(path, full.blob, uploadOpts(full.blob))
   if (up1.error) throw up1.error
-  const up2 = await storage.upload(thumbPathOf(path), thumb.blob, opts(thumb.blob))
+  const up2 = await storage.upload(thumbPathOf(path), thumb.blob, uploadOpts(thumb.blob))
   if (up2.error) {
-    await removeFiles(recipeId, path)
+    await removeFiles(recipeId, [path])
     throw up2.error
   }
 
-  const { error } = await supabase.from('recipes').update({ image_path: path }).eq('id', recipeId)
+  const { data, error } = await supabase
+    .from('recipe_images')
+    .insert({
+      recipe_id: recipeId,
+      path,
+      position: opts.position,
+      placement: opts.placement,
+      step_index: opts.placement === 'step' ? (opts.stepIndex ?? 0) : null,
+      format: opts.format ?? 'whole',
+    })
+    .select()
+    .single()
   if (error) {
-    await removeFiles(recipeId, path)
+    await removeFiles(recipeId, [path])
     throw error
   }
-  await removeFiles(recipeId, previousPath)
-  return path
+  return data
 }
 
-export async function removeRecipeImage(recipeId: string, path: string): Promise<void> {
-  const { error } = await supabase.from('recipes').update({ image_path: null }).eq('id', recipeId)
+/**
+ * Uploads several pictures in order. The first becomes the cover when the recipe has none;
+ * the rest go to the gallery. Stops at the first failure and rethrows it.
+ */
+export async function uploadRecipeImages(recipeId: string, files: File[], existing: readonly RecipeImageRow[]) {
+  let hasCover = existing.some((i) => i.placement === 'cover')
+  let position = existing.reduce((m, i) => Math.max(m, i.position), -1) + 1
+  for (const file of files) {
+    await uploadRecipeImage(recipeId, file, { placement: hasCover ? 'gallery' : 'cover', position: position++ })
+    hasCover = true
+  }
+}
+
+/** Change where and how a picture is shown. Making one the cover moves the old cover to the gallery. */
+export async function updateRecipeImage(
+  img: RecipeImageRow,
+  patch: { placement?: Placement; format?: ImageFormat; stepIndex?: number | null; position?: number },
+  all: readonly RecipeImageRow[],
+): Promise<void> {
+  const placement = patch.placement ?? (img.placement as Placement)
+  if (placement === 'cover' && img.placement !== 'cover') {
+    const old = all.find((i) => i.placement === 'cover' && i.id !== img.id)
+    if (old) {
+      const { error } = await supabase.from('recipe_images').update({ placement: 'gallery', step_index: null }).eq('id', old.id)
+      if (error) throw error
+    }
+  }
+  const { error } = await supabase
+    .from('recipe_images')
+    .update({
+      placement,
+      step_index: placement === 'step' ? (patch.stepIndex ?? img.step_index ?? 0) : null,
+      ...(patch.format ? { format: patch.format } : {}),
+      ...(patch.position != null ? { position: patch.position } : {}),
+    })
+    .eq('id', img.id)
   if (error) throw error
-  await removeFiles(recipeId, path)
 }
 
-/** Deletes a recipe's own picture files (call before deleting the recipe row). */
+/** Swap the order of two pictures. */
+export async function swapImagePositions(a: RecipeImageRow, b: RecipeImageRow): Promise<void> {
+  // Equal positions would not move anything: fall back to distinct ones.
+  const [pa, pb] = a.position === b.position ? [b.position + 1, a.position] : [b.position, a.position]
+  const results = await Promise.all([
+    supabase.from('recipe_images').update({ position: pa }).eq('id', a.id),
+    supabase.from('recipe_images').update({ position: pb }).eq('id', b.id),
+  ])
+  for (const r of results) if (r.error) throw r.error
+}
+
+export async function deleteRecipeImage(img: RecipeImageRow): Promise<void> {
+  const { error } = await supabase.from('recipe_images').delete().eq('id', img.id)
+  if (error) throw error
+  await removeFiles(img.recipe_id, [img.path])
+}
+
+/** Deletes a recipe's own picture files (after deleting the recipe row). */
 export const removeImageFiles = removeFiles
 
 /** Signed URLs for a set of object paths. Returns path -> url. */

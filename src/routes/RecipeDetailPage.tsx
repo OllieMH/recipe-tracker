@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth, useIsAdmin } from '@/lib/auth'
@@ -12,8 +12,8 @@ import {
 import { alternatives, type Measures } from '@/lib/conversion'
 import { displayIngredient } from '@/lib/ingredient-display'
 import { downloadText } from '@/lib/download'
-import { useSignedUrls } from '@/lib/images'
-import RecipeImage from '@/components/RecipeImage'
+import { arrangeImages, useSignedUrls, type RecipeImageRow } from '@/lib/images'
+import { PhotoViewer, RecipePhoto } from '@/components/RecipePhoto'
 import { exportFilename, recipeToMarkdown } from '@/lib/markdown'
 import { recipeToPlainText } from '@/lib/plaintext'
 import { formatNumber, formatRange, scaleAmount, scaleFactor } from '@/lib/scaling'
@@ -125,6 +125,7 @@ export default function RecipeDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const [servingsOverride, setServingsOverride] = useState<number | null>(null)
+  const [viewing, setViewing] = useState<RecipeImageRow | null>(null)
   const [grams, setGrams] = useState(false)
   const [copied, setCopied] = useState(false)
   const notice = (useLocation().state as { notice?: string } | null)?.notice
@@ -132,7 +133,9 @@ export default function RecipeDetailPage() {
   const r = recipe.data
   const foodIds = r ? r.ingredient_groups.flatMap((g) => g.ingredients.map((i) => i.food_id)).filter((x): x is number => x != null) : []
   const measures = useMeasures(foodIds)
-  const imageUrls = useSignedUrls([r?.image_path])
+  const imageUrls = useSignedUrls((r?.recipe_images ?? []).map((i) => i.path))
+  const pics = useMemo(() => arrangeImages(r?.recipe_images ?? [], r?.steps.length ?? 0), [r?.recipe_images, r?.steps.length])
+  const urlOf = (img: RecipeImageRow) => imageUrls.data?.get(img.path)
 
   if (recipe.isLoading) return <main className="p-4 text-sm text-muted-foreground">Laster …</main>
   if (recipe.isError) return <main className="p-4 text-sm text-destructive">Kunne ikke hente oppskriften.</main>
@@ -201,11 +204,13 @@ export default function RecipeDetailPage() {
           Oppskrifter
         </Link>
 
-        {r.image_path && (
-          <RecipeImage
-            url={imageUrls.data?.get(r.image_path)}
+        {pics.cover && (
+          <RecipePhoto
+            img={pics.cover}
+            url={urlOf(pics.cover)}
             alt={r.title}
-            className="max-h-[28rem] rounded-xl print:max-h-64"
+            onOpen={setViewing}
+            className={cn('max-h-[28rem] print:max-h-64', pics.cover.format === 'square' && 'mx-auto max-w-md')}
           />
         )}
 
@@ -314,7 +319,19 @@ export default function RecipeDetailPage() {
         />
       )}
 
-      {r.description && <p className="prose-recipe text-lg">{r.description}</p>}
+      {pics.description.length > 0 ? (
+        // Pictures beside the intro from tablet width; under it on phones.
+        <div className="space-y-4 md:grid md:grid-cols-[3fr_2fr] md:items-start md:gap-8 md:space-y-0">
+          <p className="prose-recipe text-lg">{r.description}</p>
+          <div className="space-y-3">
+            {pics.description.map((img) => (
+              <RecipePhoto key={img.id} img={img} url={urlOf(img)} alt="" onOpen={setViewing} className="max-h-96" />
+            ))}
+          </div>
+        </div>
+      ) : (
+        r.description && <p className="prose-recipe text-lg">{r.description}</p>
+      )}
 
       {/* From laptop width: ingredients on the left (they stay in view while you read the steps),
           steps and tips on the right. Below that, and when printing, it is one column in the same order. */}
@@ -413,6 +430,15 @@ export default function RecipeDetailPage() {
               <div className="grid grid-cols-[2.75rem_1fr] items-start gap-x-2">
                 <span className="text-3xl font-extrabold leading-none tabular-nums text-berry">{i + 1}</span>
                 <p className="prose-recipe text-[1.05rem]">{s.text}</p>
+                {pics.steps.get(i) && (
+                  <div className="col-start-2 mt-3 flex flex-wrap gap-3">
+                    {pics.steps.get(i)!.map((img) => (
+                      <div key={img.id} className="w-full max-w-xs">
+                        <RecipePhoto img={img} url={urlOf(img)} alt={`Steg ${i + 1}`} onOpen={setViewing} className="max-h-72" />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </li>
           ))}
@@ -428,6 +454,18 @@ export default function RecipeDetailPage() {
       )}
       </div>
       </div>
+
+      {pics.gallery.length > 0 && (
+        <CollapsibleSection id="gallery" title="Bilder">
+          <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-3">
+            {pics.gallery.map((img) => (
+              <RecipePhoto key={img.id} img={img} url={urlOf(img)} alt="" onOpen={setViewing} className="max-h-80" />
+            ))}
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {viewing && <PhotoViewer url={urlOf(viewing)} alt={r.title} onClose={() => setViewing(null)} />}
     </main>
   )
 }

@@ -6,7 +6,7 @@ import { useFoods } from '@/lib/foods'
 import { useRecipe, type RecipeDetail } from '@/lib/recipes'
 import { deleteRecipe, draftFromRecipe, updateRecipe, validateDraft, type DraftRecipe } from '@/lib/recipe-draft'
 import RecipeForm from '@/components/RecipeForm'
-import { SavedImageField } from '@/components/ImageField'
+import { SavedImagesField } from '@/components/ImageField'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -41,7 +41,7 @@ function EditForm({ recipe, isOwner }: { recipe: RecipeDetail; isOwner: boolean 
     if (!window.confirm(`Slette «${recipe.title}»? Dette kan ikke angres.`)) return
     setSaving(true)
     try {
-      await deleteRecipe(recipe.id, recipe.image_path)
+      await deleteRecipe(recipe.id, recipe.recipe_images.map((i) => i.path))
       await queryClient.invalidateQueries({ queryKey: ['recipes'] })
       navigate('/', { replace: true })
     } catch {
@@ -66,7 +66,7 @@ function EditForm({ recipe, isOwner }: { recipe: RecipeDetail; isOwner: boolean 
         )}
       </div>
 
-      <SavedImageField recipeId={recipe.id} path={recipe.image_path} />
+      <SavedImagesField recipeId={recipe.id} images={recipe.recipe_images} steps={recipe.steps} />
 
       <RecipeForm draft={draft} onChange={setDraft} foods={foods} />
 

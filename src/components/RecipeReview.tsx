@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Food } from '@/lib/foods'
 import { saveRecipe, validateDraft, type DraftRecipe } from '@/lib/recipe-draft'
-import { uploadRecipeImage } from '@/lib/images'
+import { uploadRecipeImages } from '@/lib/images'
 import RecipeForm from '@/components/RecipeForm'
-import { PendingImageField } from '@/components/ImageField'
+import { PendingImagesField } from '@/components/ImageField'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -27,7 +27,7 @@ export default function RecipeReview({ initialDraft, foods, heading = 'Se over o
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(initialDraft)
-  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imageFiles, setImageFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -49,11 +49,11 @@ export default function RecipeReview({ initialDraft, foods, heading = 'Se over o
       const id = await saveRecipe(draft)
       // The recipe is saved at this point; a failed picture upload must not lose it.
       let notice: string | undefined
-      if (imageFile) {
+      if (imageFiles.length > 0) {
         try {
-          await uploadRecipeImage(id, imageFile)
+          await uploadRecipeImages(id, imageFiles, [])
         } catch {
-          notice = 'Oppskriften er lagret, men bildet kunne ikke lastes opp. Legg det til under «Rediger».'
+          notice = 'Oppskriften er lagret, men ett eller flere bilder kunne ikke lastes opp. Legg dem til under «Rediger».'
         }
       }
       void queryClient.invalidateQueries({ queryKey: ['recipes'] })
@@ -81,7 +81,7 @@ export default function RecipeReview({ initialDraft, foods, heading = 'Se over o
         </div>
       </div>
 
-      <PendingImageField file={imageFile} onChange={setImageFile} />
+      <PendingImagesField files={imageFiles} onChange={setImageFiles} />
 
       <RecipeForm draft={draft} onChange={edit} foods={foods} />
 

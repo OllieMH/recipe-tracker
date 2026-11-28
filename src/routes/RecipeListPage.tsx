@@ -3,13 +3,13 @@ import InstallHint from '@/components/InstallHint'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { fetchRecipes, formatMinutes, recipeMatches, useFavorites, useRecipeList, visibleRecipes } from '@/lib/recipes'
+import { fetchRecipes, formatMinutes, recipeMatches, useFavorites, useRecipeList, visibleRecipes, type RecipeListItem } from '@/lib/recipes'
 import { downloadBlob } from '@/lib/download'
-import { thumbPathOf, useSignedUrls } from '@/lib/images'
+import { coverOf, thumbPathOf, useSignedUrls } from '@/lib/images'
 import RecipeImage from '@/components/RecipeImage'
 import { exportFilename, recipeToMarkdown, uniqueFilenames } from '@/lib/markdown'
 import { Button } from '@/components/ui/button'
-import { Clock, Lock, Plus, Search, Star, UtensilsCrossed, Users } from 'lucide-react'
+import { Clock, LayoutGrid, List, Lock, Plus, Search, Star, UtensilsCrossed, Users } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -19,6 +19,52 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'favoritter', label: 'Favoritter' },
   { id: 'mine', label: 'Mine' },
 ]
+
+type View = 'list' | 'grid'
+const VIEW_KEY = 'recipe-list-view'
+
+/** List or grid, remembered on this device. Storage can be unavailable (private mode): then it is just not remembered. */
+function useView(): [View, (v: View) => void] {
+  const [view, setView] = useState<View>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'
+    } catch {
+      return 'list'
+    }
+  })
+  const set = (v: View) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // not remembered
+    }
+  }
+  return [view, set]
+}
+
+const thumbOf = (r: RecipeListItem) => {
+  const cover = coverOf(r.recipe_images)
+  return cover ? thumbPathOf(cover.path) : null
+}
+
+function RecipeMeta({ r }: { r: RecipeListItem }) {
+  return (
+    <>
+      {r.total_minutes ? (
+        <span className="inline-flex items-center gap-1.5"><Clock className="size-4" aria-hidden />{formatMinutes(r.total_minutes)}</span>
+      ) : null}
+      {r.servings ? (
+        <span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{r.servings} {r.servings_unit ?? 'porsjoner'}</span>
+      ) : null}
+      {r.parent_id ? (
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground"><Lock className="size-4" aria-hidden />Din versjon</span>
+      ) : r.visibility === 'private' ? (
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground"><Lock className="size-4" aria-hidden />Privat</span>
+      ) : null}
+    </>
+  )
+}
 
 export default function RecipeListPage() {
   const { user } = useAuth()
@@ -30,12 +76,13 @@ export default function RecipeListPage() {
   const [tag, setTag] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [view, setView] = useView()
 
   // If the user has a private copy of a recipe, show the copy instead of the original.
   const visible = useMemo(() => visibleRecipes(recipes.data ?? [], user?.id), [recipes.data, user?.id])
 
   // Thumbnails for every recipe, requested once so filtering does not refetch URLs.
-  const thumbUrls = useSignedUrls(visible.map((r) => (r.image_path ? thumbPathOf(r.image_path) : null)))
+  const thumbUrls = useSignedUrls(visible.map(thumbOf))
 
   const tagCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -78,7 +125,7 @@ export default function RecipeListPage() {
   )
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 p-4">
+    <main className={cn('mx-auto space-y-4 p-4', view === 'grid' ? 'max-w-6xl' : 'max-w-4xl')}>
       <InstallHint />
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -97,7 +144,8 @@ export default function RecipeListPage() {
         </Button>
       </div>
 
-      <div role="tablist" className="flex gap-5 border-b border-foreground/20">
+      <div className="flex items-end gap-5 border-b border-foreground/20">
+      <div role="tablist" className="flex flex-1 gap-5">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -112,6 +160,25 @@ export default function RecipeListPage() {
             {t.label}
           </button>
         ))}
+      </div>
+        <div role="group" aria-label="Visning" className="mb-1.5 flex gap-1">
+          {([['list', List, 'Liste'], ['grid', LayoutGrid, 'Rutenett']] as const).map(([v, Icon, label]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              aria-label={label}
+              title={label}
+              onClick={() => setView(v)}
+              className={cn(
+                'flex size-9 items-center justify-center rounded-md transition-colors',
+                view === v ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+            </button>
+          ))}
+        </div>
       </div>
 
       {tab === 'favoritter' && (favorites.data?.size ?? 0) > 0 && (
@@ -156,45 +223,68 @@ export default function RecipeListPage() {
         </div>
       )}
 
-      <ul className="divide-y divide-foreground/15">
-        {shown.map((r) => (
-          <li key={r.id}>
-            <Link to={`/oppskrift/${r.id}`} className="-mx-2 flex gap-4 rounded-lg px-2 py-3 transition-colors hover:bg-accent/60">
-              <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary text-muted-foreground sm:size-28">
-                {r.image_path ? (
-                  <RecipeImage url={thumbUrls.data?.get(thumbPathOf(r.image_path))} alt="" className="h-full" />
-                ) : (
-                  <UtensilsCrossed className="size-7 opacity-50" aria-hidden />
-                )}
-              </div>
-              <div className="min-w-0 flex-1 py-0.5">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-lg font-bold leading-snug">{r.title}</h2>
-                  {favorites.data?.has(r.id) && (
-                    <Star className="mt-1 size-5 shrink-0 fill-berry text-berry" aria-label="Favoritt" />
-                  )}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
-                  {r.total_minutes ? (
-                    <span className="inline-flex items-center gap-1.5"><Clock className="size-4" aria-hidden />{formatMinutes(r.total_minutes)}</span>
-                  ) : null}
-                  {r.servings ? (
-                    <span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{r.servings} {r.servings_unit ?? 'porsjoner'}</span>
-                  ) : null}
-                  {r.parent_id ? (
-                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground"><Lock className="size-4" aria-hidden />Din versjon</span>
-                  ) : r.visibility === 'private' ? (
-                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground"><Lock className="size-4" aria-hidden />Privat</span>
-                  ) : null}
-                </div>
-                {r.tags.length > 0 && (
-                  <p className="mt-1.5 truncate text-sm text-muted-foreground">{r.tags.slice(0, 4).join(', ')}</p>
-                )}
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {view === 'grid' ? (
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
+          {shown.map((r) => {
+            const thumb = thumbOf(r)
+            return (
+              <li key={r.id}>
+                <Link to={`/oppskrift/${r.id}`} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+                  <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-secondary text-muted-foreground">
+                    {thumb ? (
+                      <RecipeImage url={thumbUrls.data?.get(thumb)} alt="" className="h-full transition-transform group-hover:scale-[1.03]" />
+                    ) : (
+                      <UtensilsCrossed className="size-8 opacity-50" aria-hidden />
+                    )}
+                    {favorites.data?.has(r.id) && (
+                      <span className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5">
+                        <Star className="size-4 fill-berry text-berry" aria-label="Favoritt" />
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="mt-2 font-bold leading-snug group-hover:underline">{r.title}</h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                    <RecipeMeta r={r} />
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <ul className="divide-y divide-foreground/15">
+          {shown.map((r) => {
+            const thumb = thumbOf(r)
+            return (
+              <li key={r.id}>
+                <Link to={`/oppskrift/${r.id}`} className="-mx-2 flex gap-4 rounded-lg px-2 py-3 transition-colors hover:bg-accent/60">
+                  <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary text-muted-foreground sm:size-28">
+                    {thumb ? (
+                      <RecipeImage url={thumbUrls.data?.get(thumb)} alt="" className="h-full" />
+                    ) : (
+                      <UtensilsCrossed className="size-7 opacity-50" aria-hidden />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 py-0.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-lg font-bold leading-snug">{r.title}</h2>
+                      {favorites.data?.has(r.id) && (
+                        <Star className="mt-1 size-5 shrink-0 fill-berry text-berry" aria-label="Favoritt" />
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
+                      <RecipeMeta r={r} />
+                    </div>
+                    {r.tags.length > 0 && (
+                      <p className="mt-1.5 truncate text-sm text-muted-foreground">{r.tags.slice(0, 4).join(', ')}</p>
+                    )}
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </main>
   )
 }
