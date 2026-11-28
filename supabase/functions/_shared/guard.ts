@@ -2,7 +2,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { corsHeaders } from './cors.ts'
 
-export const DAILY_LIMIT = Number(Deno.env.get('IMPORT_DAILY_LIMIT') ?? 30)
+export const DAILY_LIMIT = Number(Deno.env.get('IMPORT_DAILY_LIMIT') ?? 50)
+export const ADMIN_DAILY_LIMIT = Number(Deno.env.get('IMPORT_DAILY_LIMIT_ADMIN') ?? 100)
 
 export function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -38,15 +39,19 @@ export async function authenticate(req: Request): Promise<Caller | Response> {
 /** Rolling 24h limit across all LLM calls. Failed attempts count too, to cap cost. */
 export async function checkDailyLimit(c: Caller): Promise<Response | null> {
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-  const { count, error } = await c.admin
-    .from('import_log')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', c.userId)
-    .gte('created_at', since)
-  if (error) {
-    console.error(error)
+  const [logRes, profileRes] = await Promise.all([
+    c.admin
+      .from('import_log')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', c.userId)
+      .gte('created_at', since),
+    c.admin.from('profiles').select('is_admin').eq('id', c.userId).maybeSingle(),
+  ])
+  if (logRes.error || profileRes.error) {
+    console.error(logRes.error ?? profileRes.error)
     return json({ error: 'internal' }, 500)
   }
-  if ((count ?? 0) >= DAILY_LIMIT) return json({ error: 'rate_limited', limit: DAILY_LIMIT }, 429)
+  const limit = profileRes.data?.is_admin === true ? ADMIN_DAILY_LIMIT : DAILY_LIMIT
+  if ((logRes.count ?? 0) >= limit) return json({ error: 'rate_limited', limit }, 429)
   return null
 }

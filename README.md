@@ -21,7 +21,7 @@ npm run build
 - **Vercel:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
 - **Supabase secrets:** `GEMINI_API_KEY` (required); optional `GEMINI_MODEL`,
   `GEMINI_FALLBACK_MODELS`, `GEMINI_THINKING_LEVEL`, `IMPORT_DAILY_LIMIT` (default
-  30/user/day), `IMPORT_MAX_CHARS`
+  50/user/day), `IMPORT_DAILY_LIMIT_ADMIN` (default 100), `IMPORT_MAX_CHARS`
 - **GitHub (backups):** `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE`
 
 ## Notes
