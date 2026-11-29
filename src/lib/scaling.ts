@@ -1,15 +1,8 @@
 // Deterministic portion scaling and display rounding. No LLM involved.
 
-const FRACTIONS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾' }
-
-/** 1.5 -> "1 ½", 2 -> "2", 2.333 -> "2,33". Norwegian decimal comma. */
+/** 1.5 -> "1,5", 2 -> "2", 2.333 -> "2,33". Decimals only (no fractions), Norwegian decimal comma. */
 export function formatNumber(n: number): string {
   if (!Number.isFinite(n)) return ''
-  const whole = Math.floor(n + 1e-9)
-  const frac = Math.round((n - whole) * 100) / 100
-  if (frac === 0) return String(whole)
-  if (FRACTIONS[frac]) return whole === 0 ? FRACTIONS[frac] : `${whole} ${FRACTIONS[frac]}`
-  if (Math.abs(frac - 1) < 1e-9) return String(whole + 1)
   return String(Math.round(n * 100) / 100).replace('.', ',')
 }
 

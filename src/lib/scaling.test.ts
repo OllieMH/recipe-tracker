@@ -22,13 +22,14 @@ describe('roundForUnit', () => {
 })
 
 describe('formatNumber', () => {
-  it('uses fractions and decimal comma', () => {
+  it('uses decimals with a decimal comma, never fractions', () => {
     expect(formatNumber(2)).toBe('2')
-    expect(formatNumber(0.5)).toBe('½')
-    expect(formatNumber(1.5)).toBe('1 ½')
-    expect(formatNumber(2.25)).toBe('2 ¼')
-    expect(formatNumber(0.75)).toBe('¾')
+    expect(formatNumber(0.5)).toBe('0,5')
+    expect(formatNumber(1.5)).toBe('1,5')
+    expect(formatNumber(2.25)).toBe('2,25')
+    expect(formatNumber(0.75)).toBe('0,75')
     expect(formatNumber(2.333)).toBe('2,33')
+    expect(formatNumber(2.999)).toBe('3')
   })
 })
 
