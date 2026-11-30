@@ -274,8 +274,12 @@ export function useAddItem(listId: string) {
   const m = useMutation<void, unknown, AddItemVars>({ mutationKey: MUTATION.addItem, scope: scopeOf(listId) })
   return {
     ...m,
-    mutate: (item: Pick<NewItem, 'name' | 'amount' | 'unit' | 'food_id' | 'aisle'>) =>
-      m.mutate({ listId, item: { id: crypto.randomUUID(), ...item } }),
+    /** Returns the new row's id (made here, so it is known before the server answers). */
+    mutate: (item: Pick<NewItem, 'name' | 'amount' | 'unit' | 'food_id' | 'aisle'>): string => {
+      const id = crypto.randomUUID()
+      m.mutate({ listId, item: { id, ...item } })
+      return id
+    },
   }
 }
 

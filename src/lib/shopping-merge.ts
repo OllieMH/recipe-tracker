@@ -389,6 +389,70 @@ export function giveAmount(line: ShoppingLine, amount: number, unit: string | nu
   }
 }
 
+/**
+ * What to do when someone types an item that is already on the list:
+ *   - insert: add a row with this amount and unit instead of what was typed;
+ *     it sums into `line` automatically (same food, same unit)
+ *   - edit: change existing rows; `undo` puts them back
+ */
+export type AddPlan =
+  | { kind: 'insert'; line: ShoppingLine; amount: number; unit: string | null; total: number }
+  | { kind: 'edit'; line: ShoppingLine; adjustment: LineAdjustment; undo: RowUpdate[]; total: number }
+
+/**
+ * Typing "melk" when melk is already on the list should count up, not vanish
+ * into the existing line. Only open lines count; a ticked line is out of the way.
+ *   - typed without an amount, line has an amount -> one step more (1 egg, 0,5 l, 50 g)
+ *   - typed without an amount, line has none      -> "2 melk"
+ *   - typed "3 egg", line "egg" without an amount  -> "4 egg"
+ * Lines without an amount that came from a recipe ("salt etter smak") are left
+ * alone. Anything else returns null and the item is added as typed: same-unit
+ * rows already sum, and different units get a merge prompt.
+ */
+export function planAdd(
+  openLines: readonly ShoppingLine[],
+  foodKey: string,
+  typed: { amount: number | null; unit: string | null },
+): AddPlan | null {
+  const same = openLines.filter((l) => l.foodKey === foodKey)
+  const bare = same.find((l) => l.amount == null && l.items.every((i) => i.recipe_id == null))
+
+  if (typed.amount == null) {
+    const counted = same.find((l) => l.amount != null && l.unit == null) ?? same.find((l) => l.amount != null)
+    if (counted) {
+      const step = stepFor(counted.unit)
+      return { kind: 'insert', line: counted, amount: step, unit: counted.unit, total: clean((counted.amount ?? 0) + step) }
+    }
+    if (bare) return bareTo(bare, 2)
+    return null
+  }
+
+  if (typed.unit == null && bare && !same.some((l) => l.amount != null && l.unit == null)) {
+    return bareTo(bare, clean(typed.amount + 1))
+  }
+  return null
+}
+
+function bareTo(line: ShoppingLine, total: number): AddPlan {
+  const first = line.items[0]
+  return {
+    kind: 'edit',
+    line,
+    adjustment: giveAmount(line, total, null),
+    // giveAmount also deletes hidden duplicate rows; they looked identical, so they stay gone.
+    undo: [{
+      id: first.id,
+      amount: first.amount,
+      amount_max: first.amount_max,
+      unit: first.unit,
+      orig_amount: first.orig_amount,
+      orig_amount_max: first.orig_amount_max,
+      orig_unit: first.orig_unit,
+    }],
+    total,
+  }
+}
+
 /** Change only the unit label of a line (the number stays). Clears undo and keeps ranges. */
 export function relabelLine(line: ShoppingLine, unit: string): RowUpdate[] {
   return line.items

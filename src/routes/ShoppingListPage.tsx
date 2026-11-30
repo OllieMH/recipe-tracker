@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDownUp, ArrowLeft, BookOpen, Pencil, Plus, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -31,12 +31,16 @@ import {
   adjustLine,
   applyMerge,
   convertLines,
+  foodKeyOf,
+  formatDecimal,
   giveAmount,
   groupByAisle,
   mergeItems,
+  planAdd,
   relabelLine,
   suggestMerges,
   undoUpdates,
+  type AddPlan,
   type MergeSuggestion,
   type RowUpdate,
   type ShoppingLine,
@@ -70,6 +74,17 @@ function useDismissed(listId: string) {
       return next
     })
   return [set, add] as const
+}
+
+/** "Melk: nå 2" / "Melk: nå 1,5 l". */
+const bumpText = (plan: AddPlan) =>
+  `${plan.line.name}: nå ${formatDecimal(plan.total, plan.line.unit)}${plan.line.unit ? ` ${plan.line.unit}` : ''}`
+
+/** Shown under the add box after typing something that was already on the list. */
+interface Bumped {
+  foodKey: string
+  text: string
+  undo: () => void
 }
 
 /** A prompt is dismissed for these exact units; a new unit on the list brings it back. */
@@ -112,6 +127,13 @@ export default function ShoppingListPage() {
   const [ordering, setOrdering] = useState(false)
   const [dismissed, dismiss] = useDismissed(id)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [bumped, setBumped] = useState<Bumped | null>(null)
+  // The notice and the highlight go away by themselves; a new add replaces them.
+  useEffect(() => {
+    if (!bumped) return
+    const t = setTimeout(() => setBumped(null), 6000)
+    return () => clearTimeout(t)
+  }, [bumped])
 
   const items = useMemo(() => itemsQuery.data ?? [], [itemsQuery.data])
   const measures = useMeasures(items.flatMap((i) => (i.food_id != null ? [i.food_id] : [])))
@@ -169,19 +191,32 @@ export default function ShoppingListPage() {
     const parsed = parseQuickAdd(text)
     if (!parsed) return
     const food = foods.data ? autoMatchFood(foods.data, parsed.name) : null
-    addItem.mutate({
-      name: parsed.name,
-      amount: parsed.amount,
-      unit: parsed.unit,
-      food_id: food?.id ?? null,
-      aisle: chooseAisle({
+    const food_id = food?.id ?? null
+    // Already on the list: count it up instead of adding a line that looks like nothing happened.
+    const plan = planAdd(openLines, foodKeyOf({ food_id, name: parsed.name }), parsed)
+    if (plan?.kind === 'edit') {
+      edit(plan.adjustment.updates, plan.adjustment.deleteIds)
+      const undo = plan.undo
+      setBumped({ foodKey: plan.line.foodKey, text: bumpText(plan), undo: () => edit(undo) })
+    } else {
+      const rowId = addItem.mutate({
         name: parsed.name,
-        food,
-        groupMap: aisleMap.data,
-        shared: overrides.data,
-        list: listOverrides.data,
-      }),
-    })
+        amount: plan ? plan.amount : parsed.amount,
+        unit: plan ? plan.unit : parsed.unit,
+        food_id,
+        // keep it in the section the existing line is in, so the rows sum into one line
+        aisle: plan
+          ? plan.line.aisle
+          : chooseAisle({
+              name: parsed.name,
+              food,
+              groupMap: aisleMap.data,
+              shared: overrides.data,
+              list: listOverrides.data,
+            }),
+      })
+      setBumped(plan ? { foodKey: plan.line.foodKey, text: bumpText(plan), undo: () => deleteItems.mutate([rowId]) } : null)
+    }
     // The item is already on the list (and, offline, waits to be sent): no need to wait.
     setText('')
     inputRef.current?.focus()
@@ -210,6 +245,7 @@ export default function ShoppingListPage() {
       key={line.id}
       line={line}
       note={tickedBy(line)}
+      highlight={!line.checked && bumped?.foodKey === line.foodKey}
       measures={measures.data}
       onToggle={() => setChecked.mutate({ ids: line.items.map((r) => r.id), checked: !line.checked })}
       onRemove={() => deleteItems.mutate(line.items.map((r) => r.id))}
@@ -294,6 +330,21 @@ export default function ShoppingListPage() {
           <Plus className="size-4" /> Legg til
         </Button>
       </form>
+      {/* Always rendered so the page does not jump when the notice comes and goes. */}
+      <p aria-live="polite" className="-mt-3 flex min-h-7 items-center gap-2 text-sm text-muted-foreground">
+        {bumped && (
+          <>
+            <span>Sto allerede på lista. {bumped.text}</span>
+            <button
+              type="button"
+              onClick={() => { bumped.undo(); setBumped(null) }}
+              className="rounded-md px-1.5 py-1 text-foreground underline hover:bg-accent"
+            >
+              Angre
+            </button>
+          </>
+        )}
+      </p>
 
       <div>
         <Button

@@ -9,6 +9,7 @@ import {
   giveAmount,
   groupByAisle,
   mergeItems,
+  planAdd,
   quickSteps,
   relabelLine,
   stepFor,
@@ -327,5 +328,61 @@ describe('formatting', () => {
     const lines = [{ aisle: 'Frukt og grønt' }, { aisle: 'Kjøtt og fisk' }, { aisle: 'Annet' }]
     const groups = groupByAisle(lines, ['Kjøtt og fisk', 'Frukt og grønt', 'Annet'])
     expect(groups.map((g) => g.aisle)).toEqual(['Kjøtt og fisk', 'Frukt og grønt', 'Annet'])
+  })
+})
+
+describe('planAdd (typing something already on the list)', () => {
+  const key = 'n:melk'
+
+  it('counts up a line without a unit by one', () => {
+    const lines = mergeItems([item({ name: 'egg', amount: 2 })])
+    const plan = planAdd(lines, 'n:egg', { amount: null, unit: null })
+    expect(plan).toMatchObject({ kind: 'insert', amount: 1, unit: null, total: 3 })
+  })
+
+  it('adds one step in the unit of the line', () => {
+    const lines = mergeItems([item({ name: 'melk', amount: 1, unit: 'l' })])
+    expect(planAdd(lines, key, { amount: null, unit: null })).toMatchObject({ kind: 'insert', amount: 0.5, unit: 'l', total: 1.5 })
+    const bacon = mergeItems([item({ name: 'bacon', amount: 200, unit: 'g' })])
+    expect(planAdd(bacon, 'n:bacon', { amount: null, unit: null })).toMatchObject({ amount: 50, unit: 'g', total: 250 })
+  })
+
+  it('prefers the counted line when there are several', () => {
+    const lines = mergeItems([item({ name: 'egg', amount: 100, unit: 'g' }), item({ name: 'egg', amount: 2 })])
+    expect(planAdd(lines, 'n:egg', { amount: null, unit: null })).toMatchObject({ unit: null, total: 3 })
+  })
+
+  it('turns a typed line without an amount into 2, with undo', () => {
+    const rows = [item({ name: 'melk' }), item({ name: 'melk' })]
+    const plan = planAdd(mergeItems(rows), key, { amount: null, unit: null })
+    expect(plan?.kind).toBe('edit')
+    if (plan?.kind !== 'edit') return
+    expect(plan.total).toBe(2)
+    expect(plan.adjustment.updates).toEqual([expect.objectContaining({ id: rows[0].id, amount: 2, unit: null })])
+    expect(plan.adjustment.deleteIds).toEqual([rows[1].id])
+    expect(plan.undo).toEqual([expect.objectContaining({ id: rows[0].id, amount: null, unit: null })])
+  })
+
+  it('adds a typed count to a line without an amount', () => {
+    const plan = planAdd(mergeItems([item({ name: 'egg' })]), 'n:egg', { amount: 3, unit: null })
+    expect(plan).toMatchObject({ kind: 'edit', total: 4 })
+  })
+
+  it('leaves recipe lines without an amount alone', () => {
+    const lines = mergeItems([item({ name: 'salt', recipe_id: 'r1', recipe_title: 'Suppe' })])
+    expect(planAdd(lines, 'n:salt', { amount: null, unit: null })).toBeNull()
+  })
+
+  it('ignores ticked lines and unknown items', () => {
+    const lines = mergeItems([item({ name: 'melk', amount: 1, unit: 'l', checked: true })])
+    expect(planAdd(lines.filter((l) => !l.checked), key, { amount: null, unit: null })).toBeNull()
+    expect(planAdd(mergeItems([item({ name: 'brød' })]), key, { amount: null, unit: null })).toBeNull()
+  })
+
+  it('adds amounts with a unit as typed (they sum or get a merge prompt already)', () => {
+    const lines = mergeItems([item({ name: 'melk' })])
+    expect(planAdd(lines, key, { amount: 2, unit: 'dl' })).toBeNull()
+    const counted = mergeItems([item({ name: 'egg', amount: 2 })])
+    expect(planAdd(counted, 'n:egg', { amount: 3, unit: null })).toBeNull()
   })
 })

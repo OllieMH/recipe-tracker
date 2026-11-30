@@ -34,6 +34,8 @@ interface Props {
   onRename: (name: string) => void
   /** Move the item to another store section. */
   onSetAisle: (aisle: string) => void
+  /** Briefly marks the line, e.g. right after typing it again counted it up. */
+  highlight?: boolean
 }
 
 const chip =
@@ -47,7 +49,7 @@ const parseAmount = (s: string): number | null => {
 }
 
 export default function ShoppingLineRow({
-  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onRename, onSetAisle,
+  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onRename, onSetAisle, highlight,
 }: Props) {
   const aisleId = useId()
   const nameId = useId()
@@ -120,7 +122,7 @@ export default function ShoppingLineRow({
   }
 
   return (
-    <li className="border-b border-border/60 last:border-0">
+    <li className={cn('border-b border-border/60 transition-colors duration-700 last:border-0', highlight && 'bg-berry/10')}>
       <div className="flex items-center gap-1">
         <button
           type="button"
