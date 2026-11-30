@@ -1,7 +1,7 @@
 import { parseOven } from '@/lib/oven'
 import InstallHint from '@/components/InstallHint'
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { fetchRecipes, formatMinutes, recipeMatches, useFavorites, useRecipeList, visibleRecipes, type RecipeListItem } from '@/lib/recipes'
 import { downloadBlob } from '@/lib/download'
@@ -71,8 +71,10 @@ export default function RecipeListPage() {
   const navigate = useNavigate()
   const recipes = useRecipeList()
   const favorites = useFavorites(user?.id)
-  const [tab, setTab] = useState<Tab>('alle')
-  const [query, setQuery] = useState('')
+  // The front page links here with ?q= (its search box) and ?fane=favoritter.
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === params.get('fane'))?.id ?? 'alle')
+  const [query, setQuery] = useState(() => params.get('q') ?? '')
   const [tag, setTag] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)

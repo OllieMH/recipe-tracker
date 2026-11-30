@@ -21,11 +21,19 @@ export default function AppLayout() {
         {/* Phone: title and "Logg ut" on the first row, the links on their own row below.
             From sm up everything sits on one line. */}
         <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <Link to="/" className="order-1 mr-3 text-xl font-extrabold tracking-tight text-white">
-            Oppskrifter
+          {/* The app icon is the home button; the word only shows when there is room. */}
+          <Link
+            to="/"
+            aria-label="Kokebok, til forsiden"
+            className="order-1 mr-3 flex items-center gap-2.5 rounded-lg text-xl font-extrabold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-[9px] ring-1 ring-white/25" />
+            <span className="hidden sm:inline" aria-hidden>Kokebok</span>
           </Link>
           <div className="order-3 flex w-full items-center justify-between gap-x-4 sm:order-2 sm:w-auto sm:justify-start sm:gap-x-5">
-            <NavLink to="/ny" className={navLink}>Ny oppskrift</NavLink>
+            <NavLink to="/oppskrifter" className={navLink}>Oppskrifter</NavLink>
+            {/* On a phone the front page and the recipe list have their own "Ny oppskrift" button. */}
+            <NavLink to="/ny" className={(s) => cn(navLink(s), 'hidden sm:inline-block')}>Ny oppskrift</NavLink>
             <NavLink to="/handleliste" className={navLink}>Handleliste</NavLink>
             <NavLink to="/omregning" className={navLink}>Omregning</NavLink>
             {isAdmin && <NavLink to="/admin" className={navLink}>Admin</NavLink>}

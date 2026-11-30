@@ -43,7 +43,7 @@ function EditForm({ recipe, isOwner }: { recipe: RecipeDetail; isOwner: boolean 
     try {
       await deleteRecipe(recipe.id, recipe.recipe_images.map((i) => i.path))
       await queryClient.invalidateQueries({ queryKey: ['recipes'] })
-      navigate('/', { replace: true })
+      navigate('/oppskrifter', { replace: true })
     } catch {
       setError('Kunne ikke slette oppskriften.')
       setSaving(false)
@@ -100,7 +100,7 @@ export default function RecipeEditPage() {
     return (
       <main className="mx-auto max-w-3xl space-y-2 p-4">
         <p>Fant ikke oppskriften.</p>
-        <Link to="/" className="text-sm underline">Til oppskrifter</Link>
+        <Link to="/oppskrifter" className="text-sm underline">Til oppskrifter</Link>
       </main>
     )
   }

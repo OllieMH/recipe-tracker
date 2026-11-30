@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/auth'
 import LoginPage from '@/routes/LoginPage'
 import SetPasswordPage from '@/routes/SetPasswordPage'
 import RecipeListPage from '@/routes/RecipeListPage'
+import HomePage from '@/routes/HomePage'
 import NewRecipePage from '@/routes/NewRecipePage'
 import RecipeDetailPage from '@/routes/RecipeDetailPage'
 import RecipeEditPage from '@/routes/RecipeEditPage'
@@ -34,7 +35,8 @@ export default function App() {
       <Route path="/sett-passord" element={<SetPasswordPage />} />
       <Route element={<AuthGuard />}>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<RecipeListPage />} />
+          <Route path="/" element={<HomePage />} />
+          <Route path="/oppskrifter" element={<RecipeListPage />} />
           <Route path="/ny" element={<NewRecipePage />} />
           {/* the old address: bookmarks and the installed app keep working */}
           <Route path="/importer" element={<Navigate to="/ny" replace />} />

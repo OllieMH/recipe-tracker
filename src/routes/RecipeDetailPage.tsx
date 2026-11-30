@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth, useIsAdmin } from '@/lib/auth'
 import { useFoods } from '@/lib/foods'
 import { useIsOnline } from '@/lib/offline'
 import { copyRecipe } from '@/lib/recipe-draft'
+import { rememberOpened } from '@/lib/recent'
 import {
   formatMinutes, useFavorites, useMeasures, useMyCopyOf, useParent, useRecipe, useToggleFavorite,
   type RecipeDetail,
@@ -136,6 +137,10 @@ export default function RecipeDetailPage() {
   const imageUrls = useSignedUrls((r?.recipe_images ?? []).map((i) => i.path))
   const pics = useMemo(() => arrangeImages(r?.recipe_images ?? [], r?.steps.length ?? 0), [r?.recipe_images, r?.steps.length])
   const urlOf = (img: RecipeImageRow) => imageUrls.data?.get(img.path)
+  // For "Sist åpnet" on the front page.
+  useEffect(() => {
+    if (r?.id) rememberOpened(r.id)
+  }, [r?.id])
 
   if (recipe.isLoading) return <main className="p-4 text-sm text-muted-foreground">Laster …</main>
   if (recipe.isError) return <main className="p-4 text-sm text-destructive">Kunne ikke hente oppskriften.</main>
@@ -143,7 +148,7 @@ export default function RecipeDetailPage() {
     return (
       <main className="mx-auto max-w-3xl space-y-2 p-4">
         <p>Fant ikke oppskriften.</p>
-        <Link to="/" className="text-sm underline">Til oppskrifter</Link>
+        <Link to="/oppskrifter" className="text-sm underline">Til oppskrifter</Link>
       </main>
     )
   }
@@ -199,7 +204,7 @@ export default function RecipeDetailPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-8 p-4 pb-16 lg:max-w-5xl">
       <div className="space-y-4">
-        <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground print:hidden">
+        <Link to="/oppskrifter" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground print:hidden">
           <ChevronLeft className="size-4" aria-hidden />
           Oppskrifter
         </Link>
