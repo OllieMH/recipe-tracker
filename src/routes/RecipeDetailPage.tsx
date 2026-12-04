@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import CollapsibleSection from '@/components/CollapsibleSection'
 import FixWithAi from '@/components/FixWithAi'
 import AddToList from '@/components/AddToList'
+import KeepAwakeToggle from '@/components/KeepAwakeToggle'
 import OvenCard from '@/components/OvenCard'
 import { parseOven } from '@/lib/oven'
 import { cn } from '@/lib/utils'
@@ -297,6 +298,7 @@ export default function RecipeDetailPage() {
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowFix(true)}>Fiks med AI</Button>
           <ShareMenu onMarkdown={downloadMarkdown} onCopy={copyText} copied={copied} />
+          <KeepAwakeToggle page="recipe" />
         </div>
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
       </div>

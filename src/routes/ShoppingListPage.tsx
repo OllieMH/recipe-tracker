@@ -48,6 +48,7 @@ import {
 import ShoppingLineRow from '@/components/ShoppingLineRow'
 import MergePrompt from '@/components/MergePrompt'
 import AddRecipeToList from '@/components/AddRecipeToList'
+import KeepAwakeToggle from '@/components/KeepAwakeToggle'
 import ShareListPanel from '@/components/ShareListPanel'
 import SectionOrderEditor from '@/components/SectionOrderEditor'
 import { Button } from '@/components/ui/button'
@@ -346,7 +347,7 @@ export default function ShoppingListPage() {
         )}
       </p>
 
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -356,6 +357,7 @@ export default function ShoppingListPage() {
         >
           <BookOpen aria-hidden /> Legg til oppskrift
         </Button>
+        <KeepAwakeToggle page="list" />
       </div>
       {pickingRecipe && (
         <AddRecipeToList list={{ id, name: list.data.name }} onClose={() => setPickingRecipe(false)} />
