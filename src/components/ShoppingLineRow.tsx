@@ -34,6 +34,9 @@ interface Props {
   onRename: (name: string) => void
   /** Move the item to another store section. */
   onSetAisle: (aisle: string) => void
+  /** Other lists the item can be moved to; the choice is hidden when there are none. */
+  moveTargets?: readonly { id: string; name: string }[]
+  onMove?: (listId: string) => void
   /** Briefly marks the line, e.g. right after typing it again counted it up. */
   highlight?: boolean
 }
@@ -49,9 +52,10 @@ const parseAmount = (s: string): number | null => {
 }
 
 export default function ShoppingLineRow({
-  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onRename, onSetAisle, highlight,
+  line, note, measures, onToggle, onRemove, onUndo, onConvert, onSetUnit, onSetAmount, onRename, onSetAisle, moveTargets = [], onMove, highlight,
 }: Props) {
   const aisleId = useId()
+  const moveId = useId()
   const nameId = useId()
   const [nameDraft, setNameDraft] = useState('')
   const [editing, setEditing] = useState(false)
@@ -299,6 +303,23 @@ export default function ShoppingLineRow({
               ))}
             </Select>
           </div>
+
+          {onMove && moveTargets.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label htmlFor={moveId} className="text-xs text-muted-foreground">Flytt til:</label>
+              <Select
+                id={moveId}
+                className="w-auto min-w-44"
+                value=""
+                onChange={(e) => { if (e.target.value) { onMove(e.target.value); setEditing(false) } }}
+              >
+                <option value="" disabled>Velg liste</option>
+                {moveTargets.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </Select>
+            </div>
+          )}
 
           {hasAmount && line.unit != null && (
             <div className="flex flex-wrap items-center gap-2">

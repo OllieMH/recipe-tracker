@@ -48,7 +48,7 @@ export interface ShoppingLine {
   amountMax: number | null
   unit: string | null
   aisle: string
-  /** True only when every source row is ticked. */
+  /** Whether the source rows are ticked (a line never mixes ticked and open rows). */
   checked: boolean
   /** Source rows: ticking, converting or deleting the line acts on all of them. */
   items: MergeItem[]
@@ -100,13 +100,14 @@ const measuresFor = (foodKey: string, byFood: MeasuresByFood): Measures => {
 
 /**
  * Sum rows that share a food and a unit. Rows without an amount ("etter smak")
- * form their own line. Lines of the same food stay next to each other so that a
- * merge prompt can sit inline on them.
+ * form their own line, and ticked rows never sum with open ones (2 ticked eggs
+ * plus 3 new eggs is 3 to buy, not 5). Lines of the same food stay next to each
+ * other so that a merge prompt can sit inline on them.
  */
 export function mergeItems(items: readonly MergeItem[]): ShoppingLine[] {
   const groups = new Map<string, MergeItem[]>()
   for (const item of [...items].sort(byOrder)) {
-    const key = `${foodKeyOf(item)}|${item.amount == null ? '' : (item.unit ?? '')}|${item.amount == null ? 'none' : 'amt'}`
+    const key = `${foodKeyOf(item)}|${item.amount == null ? '' : (item.unit ?? '')}|${item.amount == null ? 'none' : 'amt'}|${item.checked ? 'x' : 'o'}`
     const g = groups.get(key)
     if (g) g.push(item)
     else groups.set(key, [item])

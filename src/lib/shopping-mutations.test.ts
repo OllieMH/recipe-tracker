@@ -157,6 +157,33 @@ describe('shopping edits without a network', () => {
     ).resolves.not.toThrow()
     expect(m.state.status).toBe('success')
   })
+
+  it('a move takes rows off one list and puts them on the other at once, then sends one update', async () => {
+    const qc = new QueryClient()
+    registerShoppingMutationDefaults(qc)
+    qc.setQueryData(itemsKey('l1'), [item('a1'), item('a2'), item('a3')])
+    qc.setQueryData(itemsKey('l2'), [item('b1')])
+    const m = qc.getMutationCache().build(qc, { mutationKey: MUTATION.moveItems, scope: scopeOf('l1') })
+    const done = m.execute({ listId: 'l1', ids: ['a1', 'a3'], toListId: 'l2' })
+
+    await vi.waitFor(() => expect(qc.getQueryData<ShoppingItem[]>(itemsKey('l1'))?.map((i) => i.id)).toEqual(['a2']))
+    const target = qc.getQueryData<ShoppingItem[]>(itemsKey('l2'))!
+    expect(target.map((i) => `${i.id}:${i.list_id}`)).toEqual(['b1:l1', 'a1:l2', 'a3:l2'])
+    await done
+    expect(sent).toEqual([{ fields: { list_id: 'l2' }, ids: ['a1', 'a3'] }])
+  })
+
+  it('a refused move puts both lists back', async () => {
+    const qc = new QueryClient()
+    registerShoppingMutationDefaults(qc)
+    qc.setQueryData(itemsKey('l1'), [item('a1')])
+    qc.setQueryData(itemsKey('l2'), [])
+    connectionError = Object.assign(new Error('new row violates row-level security policy'), { code: '42501' })
+    const m = qc.getMutationCache().build(qc, { mutationKey: MUTATION.moveItems, scope: scopeOf('l1') })
+    await expect(m.execute({ listId: 'l1', ids: ['a1'], toListId: 'l2' })).rejects.toThrow()
+    expect(qc.getQueryData<ShoppingItem[]>(itemsKey('l1'))?.map((i) => i.id)).toEqual(['a1'])
+    expect(qc.getQueryData<ShoppingItem[]>(itemsKey('l2'))).toEqual([])
+  })
 })
 
 describe('how an edit changes the cached list', () => {

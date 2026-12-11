@@ -16,6 +16,7 @@ import {
   type ClearCheckedVars,
   type DeleteItemsVars,
   type EditRowsVars,
+  type MoveItemsVars,
   type RowEdit,
   type SetAisleVars,
   type RenameItemsVars,
@@ -352,6 +353,17 @@ export function useDeleteItems(listId: string) {
 export function useClearChecked(listId: string) {
   const m = useMutation<void, unknown, ClearCheckedVars>({ mutationKey: MUTATION.clearChecked, scope: scopeOf(listId) })
   return { ...m, mutate: () => m.mutate({ listId }) }
+}
+
+/** Move items to another list (e.g. one for a particular store). */
+export function useMoveItems(listId: string) {
+  const m = useMutation<void, unknown, MoveItemsVars>({ mutationKey: MUTATION.moveItems, scope: scopeOf(listId) })
+  return {
+    ...m,
+    mutate: (v: Omit<MoveItemsVars, 'listId'>) => m.mutate({ listId, ...v }),
+    // Same scope as the move, so an undo never overtakes a move still waiting to be sent.
+    moveBack: (v: Omit<MoveItemsVars, 'listId'>) => m.mutate({ listId: v.toListId, ids: v.ids, toListId: listId }),
+  }
 }
 
 /** Amount and unit edits: updates and deletes in one optimistic step. */

@@ -32,6 +32,7 @@ export const MUTATION = {
   clearChecked: [...QUEUED_PREFIX, 'clearChecked'],
   editRows: [...QUEUED_PREFIX, 'editRows'],
   addItem: [...QUEUED_PREFIX, 'addItem'],
+  moveItems: [...QUEUED_PREFIX, 'moveItems'],
 } as const
 
 /** Edits to the rows of one list run one after the other, in the order they were made. */
@@ -62,6 +63,8 @@ export type DeleteItemsVars = { listId: string; ids: string[] }
 export type ClearCheckedVars = { listId: string }
 export type EditRowsVars = { listId: string } & RowEdit
 export type AddItemVars = { listId: string; item: NewItemRow }
+/** Move rows from `listId` to `toListId` (another list the user is a member of). */
+export type MoveItemsVars = { listId: string; ids: string[]; toListId: string }
 
 // ---------- how the cached list changes (pure) ----------
 
@@ -118,6 +121,16 @@ export const patchEditRows = (items: ShoppingItem[], { updates, deleteIds = [] }
       return u ? { ...i, ...u } : i
     })
 
+/** The moved rows leave the list they were on ... */
+export const patchMoveOut = (items: ShoppingItem[], { ids }: MoveItemsVars): ShoppingItem[] =>
+  items.filter((i) => !ids.includes(i.id))
+
+/** ... and join the target list, where they sum with what is there like any other row. */
+export const patchMoveIn = (target: ShoppingItem[], moved: ShoppingItem[], toListId: string): ShoppingItem[] => [
+  ...target.filter((i) => !moved.some((m) => m.id === i.id)),
+  ...moved.map((m) => ({ ...m, list_id: toListId })),
+]
+
 // ---------- sending them to the database ----------
 
 function must<T extends { error: unknown }>(result: T): T {
@@ -145,6 +158,9 @@ const runAddItem = async ({ listId, item }: AddItemVars) => {
   // 23505 = the id is already there: an earlier attempt got through and only the answer was lost.
   if (error && (error as { code?: string }).code !== '23505') throw error
 }
+const runMoveItems = async ({ ids, toListId }: MoveItemsVars) => {
+  must(await supabase.from('shopping_list_items').update({ list_id: toListId }).in('id', ids))
+}
 const runEditRows = async ({ updates, deleteIds = [] }: EditRowsVars) => {
   const results = await Promise.all([
     ...updates.map(({ id, ...fields }) => supabase.from('shopping_list_items').update(fields).eq('id', id)),
@@ -155,10 +171,12 @@ const runEditRows = async ({ updates, deleteIds = [] }: EditRowsVars) => {
 
 /** Call once at start-up, before the saved cache is restored (restored edits need these). */
 export function registerShoppingMutationDefaults(qc: QueryClient): void {
+  /** `toList`: a second list the edit changes (a move); its cache is updated and refreshed too. */
   function define<V extends { listId: string }>(
     key: readonly string[],
     run: (v: V) => Promise<void>,
     patch: (items: ShoppingItem[], v: V) => ShoppingItem[],
+    toList?: { id: (v: V) => string; patch: (target: ShoppingItem[], moved: ShoppingItem[], v: V) => ShoppingItem[] },
   ) {
     qc.setMutationDefaults(key, {
       mutationFn: run,
@@ -172,18 +190,28 @@ export function registerShoppingMutationDefaults(qc: QueryClient): void {
         await qc.cancelQueries({ queryKey: key })
         const prev = qc.getQueryData<ShoppingItem[]>(key)
         qc.setQueryData<ShoppingItem[]>(key, (old) => (old ? patch(old, v) : old))
-        return { prev }
+        if (!toList) return { prev }
+        const otherKey = itemsKey(toList.id(v))
+        await qc.cancelQueries({ queryKey: otherKey })
+        const prevOther = qc.getQueryData<ShoppingItem[]>(otherKey)
+        // the rows the patch took off this list
+        const kept = new Set((prev ? patch(prev, v) : []).map((i) => i.id))
+        const moved = (prev ?? []).filter((i) => !kept.has(i.id))
+        qc.setQueryData<ShoppingItem[]>(otherKey, (old) => (old ? toList.patch(old, moved, v) : old))
+        return { prev, prevOther }
       },
       // A refusal from the server (not a network problem): undo the optimistic change.
       // A restored edit has no snapshot; the refresh below corrects the list instead.
-      onError: (_error: unknown, v: V, ctx: { prev?: ShoppingItem[] } | undefined) => {
+      onError: (_error: unknown, v: V, ctx: { prev?: ShoppingItem[]; prevOther?: ShoppingItem[] } | undefined) => {
         if (ctx?.prev) qc.setQueryData(itemsKey(v.listId), ctx.prev)
+        if (ctx?.prevOther && toList) qc.setQueryData(itemsKey(toList.id(v)), ctx.prevOther)
       },
       onSettled: (_data: unknown, _error: unknown, v: V) => {
         // Refresh from the server only after the last waiting edit, so a refresh
         // does not wipe the visible effect of edits that have not been sent yet.
         if (qc.isMutating({ mutationKey: QUEUED_PREFIX }) <= 1) {
           void qc.invalidateQueries({ queryKey: itemsKey(v.listId) })
+          if (toList) void qc.invalidateQueries({ queryKey: itemsKey(toList.id(v)) })
           void qc.invalidateQueries({ queryKey: ['shopping', 'counts'] })
         }
       },
@@ -197,4 +225,8 @@ export function registerShoppingMutationDefaults(qc: QueryClient): void {
   define<ClearCheckedVars>(MUTATION.clearChecked, runClearChecked, patchClearChecked)
   define<EditRowsVars>(MUTATION.editRows, runEditRows, patchEditRows)
   define<AddItemVars>(MUTATION.addItem, runAddItem, patchAddItem)
+  define<MoveItemsVars>(MUTATION.moveItems, runMoveItems, patchMoveOut, {
+    id: (v) => v.toListId,
+    patch: (target, moved, v) => patchMoveIn(target, moved, v.toListId),
+  })
 }

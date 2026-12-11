@@ -18,6 +18,7 @@ import {
   useListAisleOverrides,
   useListMembers,
   useListRealtime,
+  useMoveItems,
   useRenameList,
   useRememberMove,
   useSetAisle,
@@ -26,6 +27,7 @@ import {
   useSetListAisleOrder,
   useShoppingItems,
   useShoppingList,
+  useShoppingLists,
 } from '@/lib/shopping'
 import {
   adjustLine,
@@ -77,13 +79,14 @@ function useDismissed(listId: string) {
   return [set, add] as const
 }
 
-/** "Melk: nå 2" / "Melk: nå 1,5 l". */
+/** "Sto allerede på lista. Melk: nå 2" / "… Melk: nå 1,5 l". */
 const bumpText = (plan: AddPlan) =>
-  `${plan.line.name}: nå ${formatDecimal(plan.total, plan.line.unit)}${plan.line.unit ? ` ${plan.line.unit}` : ''}`
+  `Sto allerede på lista. ${plan.line.name}: nå ${formatDecimal(plan.total, plan.line.unit)}${plan.line.unit ? ` ${plan.line.unit}` : ''}`
 
-/** Shown under the add box after typing something that was already on the list. */
+/** Shown under the add box after typing something that was already on the list, or moving an item away. */
 interface Bumped {
-  foodKey: string
+  /** The line to highlight; null when there is none (the item went to another list). */
+  foodKey: string | null
   text: string
   undo: () => void
 }
@@ -116,6 +119,9 @@ export default function ShoppingListPage() {
   const deleteItems = useDeleteItems(id)
   const clearChecked = useClearChecked(id)
   const editRows = useEditRows(id)
+  const moveItems = useMoveItems(id)
+  const allLists = useShoppingLists()
+  const otherLists = useMemo(() => (allLists.data ?? []).filter((l) => l.id !== id), [allLists.data, id])
   const rename = useRenameList(id)
   const deleteList = useDeleteList(id)
   const online = useIsOnline()
@@ -164,7 +170,7 @@ export default function ShoppingListPage() {
   }, [items])
 
   const checkedRows = items.filter((i) => i.checked).length
-  const mutationError = [addItem, setChecked, setAisle, renameItems, deleteItems, clearChecked, editRows, rename, deleteList].find((m) => m.isError)
+  const mutationError = [addItem, setChecked, setAisle, renameItems, deleteItems, clearChecked, editRows, moveItems, rename, deleteList].find((m) => m.isError)
 
   if (list.isLoading) return <main className="p-4 text-sm text-muted-foreground">Laster …</main>
   if (!list.data && list.fetchStatus === 'paused') {
@@ -246,7 +252,7 @@ export default function ShoppingListPage() {
       key={line.id}
       line={line}
       note={tickedBy(line)}
-      highlight={!line.checked && bumped?.foodKey === line.foodKey}
+      highlight={!line.checked && bumped?.foodKey != null && bumped.foodKey === line.foodKey}
       measures={measures.data}
       onToggle={() => setChecked.mutate({ ids: line.items.map((r) => r.id), checked: !line.checked })}
       onRemove={() => deleteItems.mutate(line.items.map((r) => r.id))}
@@ -270,6 +276,17 @@ export default function ShoppingListPage() {
           })
           rememberMoveM.mutate({ name: item.name, from: line.aisle, memory: rememberMove(line.aisle, aisle as Aisle, automatic) })
         }
+      }}
+      moveTargets={otherLists}
+      onMove={(toListId) => {
+        const ids = line.items.map((r) => r.id)
+        const target = otherLists.find((l) => l.id === toListId)
+        moveItems.mutate({ ids, toListId })
+        setBumped({
+          foodKey: null,
+          text: `${line.name} er flyttet til «${target?.name ?? 'den andre listen'}».`,
+          undo: () => moveItems.moveBack({ ids, toListId }),
+        })
       }}
       onSetAmount={(amount, unit) => {
         const adj = line.amount == null ? giveAmount(line, amount, unit) : adjustLine(line, amount)
@@ -335,7 +352,7 @@ export default function ShoppingListPage() {
       <p aria-live="polite" className="-mt-3 flex min-h-7 items-center gap-2 text-sm text-muted-foreground">
         {bumped && (
           <>
-            <span>Sto allerede på lista. {bumped.text}</span>
+            <span>{bumped.text}</span>
             <button
               type="button"
               onClick={() => { bumped.undo(); setBumped(null) }}
@@ -452,12 +469,12 @@ export default function ShoppingListPage() {
           <summary className="cursor-pointer select-none px-3 py-2.5 text-muted-foreground">
             Avhuket ({doneLines.length})
           </summary>
-          <ul>{doneLines.map(renderLine)}</ul>
-          <div className="px-3 pb-3 pt-1">
+          <div className="px-3 pb-1 pt-1">
             <Button variant="outline" size="sm" onClick={() => clearChecked.mutate()} disabled={clearChecked.isPending}>
               Fjern avhukede
             </Button>
           </div>
+          <ul className="pb-1">{doneLines.map(renderLine)}</ul>
         </details>
       )}
 

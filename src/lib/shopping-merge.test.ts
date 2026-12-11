@@ -104,11 +104,38 @@ describe('mergeItems', () => {
     expect(formatLineAmount(line)).toBe('3–4 stk')
   })
 
-  it('is ticked only when every row is ticked, and flags undoable lines', () => {
-    expect(lineOf(item({ name: 'a', amount: 1, checked: true }), item({ name: 'a', amount: 1, checked: true })).checked).toBe(true)
-    expect(lineOf(item({ name: 'b', amount: 1, checked: true }), item({ name: 'b', amount: 1 })).checked).toBe(false)
+  it('sums ticked rows together, and flags undoable lines', () => {
+    const ticked = lineOf(item({ name: 'a', amount: 1, checked: true }), item({ name: 'a', amount: 1, checked: true }))
+    expect(ticked).toMatchObject({ checked: true, amount: 2 })
     expect(lineOf(item({ name: 'c', amount: 1, unit: 'l' })).canUndo).toBe(false)
     expect(lineOf(item({ name: 'd', amount: 10, unit: 'dl', orig_amount: 1, orig_unit: 'l' })).canUndo).toBe(true)
+  })
+
+  it('never sums ticked rows with open ones', () => {
+    const lines = mergeItems([
+      item({ name: 'egg', food_id: 7, amount: 2, unit: 'stk', checked: true }),
+      item({ name: 'egg', food_id: 7, amount: 3, unit: 'stk', recipe_title: 'Omelett' }),
+      item({ name: 'salt', food_id: 5, checked: true }),
+      item({ name: 'salt', food_id: 5 }),
+    ])
+    expect(lines.map((l) => `${l.name}:${l.amount}:${l.checked}`)).toEqual([
+      'egg:2:true',
+      'egg:3:false',
+      'salt:null:true',
+      'salt:null:false',
+    ])
+    expect(new Set(lines.map((l) => l.id)).size).toBe(4)
+  })
+
+  it('counts up only the open line when the same item is typed again', () => {
+    const key = 'f:7'
+    const lines = mergeItems([
+      item({ name: 'egg', food_id: 7, amount: 2, unit: 'stk', checked: true }),
+      item({ name: 'egg', food_id: 7, amount: 3, unit: 'stk' }),
+    ])
+    const plan = planAdd(lines.filter((l) => !l.checked), key, { amount: null, unit: null })
+    expect(plan).toMatchObject({ kind: 'insert', amount: 1, total: 4 })
+    expect(plan?.line.items).toHaveLength(1)
   })
 })
 
